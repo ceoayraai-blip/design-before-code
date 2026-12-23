@@ -1,23 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { CeoShell } from "@/components/ceo/shell";
+
+const title = "AYRA AI CEO | Software Vala";
+const description =
+  "AYRA's command workspace: 45 modules to organise agents, meetings, tasks, projects, tools, memory and reporting to the Boss.";
+
 export const Route = createFileRoute("/")({
-  component: Index,
+  // v: the open page. On a phone, no v means AYRA fills the screen. split: the page beside it.
+  validateSearch: z.object({
+    v: z.string().optional().catch(undefined),
+    split: z.string().optional().catch(undefined),
+  }),
+  head: () => ({
+    meta: [
+      { title },
+      { name: "description", content: description },
+      { property: "og:title", content: title },
+      { property: "og:description", content: description },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: CeoShell,
 });
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
-}
