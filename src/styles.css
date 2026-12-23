@@ -260,8 +260,7 @@
   aspect-ratio: 9 / 16;
   left: 50%;
   top: calc(-1 * min(var(--h) * 0.09, var(--h) - 100cqh));
-  translate: calc(-50% + var(--px, 0px)) var(--py, 0px);
-  transition: translate 500ms ease-out;
+  translate: -50% 0;
 }
 /* A low frame, beside KEY and BRAIN, is centred on her face. */
 .ayra-short .ayra-figure {
@@ -286,32 +285,16 @@
   transform-origin: 50% 100%;
   animation: breath 5.6s ease-in-out infinite;
 }
-.ayra-think .ayra-breath {
-  animation: think 4.2s ease-in-out infinite;
-}
-.ayra-talk .ayra-breath {
-  animation: talk 3.1s ease-in-out infinite;
+/* Her head and body movement is set every frame by ayra-figure.tsx. */
+.ayra-pose {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 70%;
+  will-change: transform;
 }
 @keyframes breath {
   50% {
     transform: scale(1.009, 1.012);
-  }
-}
-@keyframes think {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(-1.3deg) translateX(-0.6%) scale(1.012);
-  }
-}
-@keyframes talk {
-  25% {
-    transform: rotate(0.55deg) scale(1.008);
-  }
-  60% {
-    transform: rotate(-0.5deg) translateY(0.25%) scale(1.012);
   }
 }
 @keyframes level {

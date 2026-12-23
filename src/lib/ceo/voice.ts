@@ -9,6 +9,8 @@ export type Mouth = "closed" | "oh" | "ah";
 type AyraState = {
   mode: "idle" | "listening" | "thinking" | "speaking";
   mouth: Mouth;
+  /** Counts the words she has started to say, so her head can move on each one. */
+  beat: number;
   heard: string;
   problem: string;
 };
@@ -16,6 +18,7 @@ type AyraState = {
 export const useAyra = create<AyraState>()(() => ({
   mode: "idle",
   mouth: "closed",
+  beat: 0,
   heard: "",
   problem: "",
 }));
@@ -90,7 +93,10 @@ export function speak(text: string) {
       return;
     }
     const mouth = shape(text.charAt(pos));
-    if (useAyra.getState().mouth !== mouth) useAyra.setState({ mouth });
+    const now = useAyra.getState();
+    if (now.mouth === mouth) return;
+    // Lips opening after a pause is the start of a word.
+    useAyra.setState(now.mouth === "closed" ? { mouth, beat: now.beat + 1 } : { mouth });
   }, 80);
 }
 
