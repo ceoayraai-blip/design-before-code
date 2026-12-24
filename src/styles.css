@@ -266,6 +266,13 @@
 .ayra-short .ayra-figure {
   top: calc(var(--h) * -0.25);
 }
+/* In an agent sidebar the frame is wide and low: her face is centred in it, with no fade. */
+.avatar-zone .ayra-figure {
+  top: calc(-1 * min(var(--h) - 100cqh, max(var(--h) * 0.08, var(--h) * 0.45 - 50cqh)));
+}
+.ayra-frame.avatar-zone::after {
+  display: none;
+}
 .ayra-frame::after {
   content: "";
   position: absolute;
@@ -343,4 +350,13 @@ body:has([data-separator="active"]) iframe {
 /* The 45-icon rail scrolls without showing a scrollbar. */
 @utility scrollbar-none {
   scrollbar-width: none;
+}
+
+/* The agent sidebar: Soft Navy panel with an Off White hairline, from the Boss's 5-colour spec. */
+@utility agent-panel {
+  background: var(--navy);
+  color: var(--offwhite);
+  border: 1px solid color-mix(in oklab, var(--offwhite) 16%, transparent);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px oklch(0 0 0 / 35%);
 }

@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
@@ -16,7 +17,48 @@ export type ChatLine = {
   with?: string;
 };
 
+export type DeskTask = {
+  id: string;
+  title: string;
+  /** The day it is due, as yyyy-mm-dd. */
+  day: string;
+  time: string;
+  repeat: "none" | "daily" | "weekly" | "monthly";
+  paused: boolean;
+};
+
+/** What one agent's sidebar keeps: its mode, logins, rules, tasks and activity log. */
+export type Desk = {
+  mode: "auto" | "manual";
+  running: boolean;
+  connected: string[];
+  logins: { id: string; site: string; user: string; auto: boolean }[];
+  ai: string;
+  rules: string[];
+  tasks: DeskTask[];
+  log: { id: string; text: string; at: string }[];
+};
+
+export const emptyDesk = (): Desk => ({
+  mode: "auto",
+  running: false,
+  connected: [],
+  logins: [],
+  ai: "Cloud",
+  rules: [],
+  tasks: [],
+  log: [],
+});
+
+/** The status dot: lime while working on its own, grey when manual or switched off, mint when ready. */
+export function deskStatus(desk: Pick<Desk, "mode" | "running">, on = true) {
+  if (!on || desk.mode === "manual") return "paused" as const;
+  return desk.running ? ("working" as const) : ("ready" as const);
+}
+
 export type State = {
+  /** One desk per agent sidebar, by agent id. */
+  desks: Record<string, Desk>;
   bossName: string;
   /** Who the Boss is working with in AYRA's panel: "ayra" or an agent's id. */
   talkTo: string;
@@ -37,6 +79,7 @@ export type State = {
 };
 
 export const initialState = (): State => ({
+  desks: {},
   bossName: "Boss",
   talkTo: "ayra",
   systemOn: true,
@@ -66,3 +109,25 @@ export const useCeo = create<State & Actions>()(
     { name: "ayra-ceo-panel", version: 1, skipHydration: true },
   ),
 );
+
+const NO_DESK = emptyDesk();
+
+/** One agent's desk, with `edit` to change it and `note` to add a line to its activity log. */
+export function useDesk(id: string) {
+  const desk = useCeo((s) => s.desks[id]) ?? NO_DESK;
+  const quiet = useCeo((s) => s.quiet);
+  const edit = useCallback(
+    (fn: (d: Desk) => void, line?: string) =>
+      quiet((s) => {
+        const d = (s.desks[id] ??= emptyDesk());
+        fn(d);
+        if (line) {
+          d.log.push({ id: crypto.randomUUID(), text: line, at: new Date().toISOString() });
+          d.log = d.log.slice(-100);
+        }
+      }),
+    [id, quiet],
+  );
+  const note = useCallback((line: string) => edit(() => undefined, line), [edit]);
+  return { desk, edit, note };
+}

@@ -101,11 +101,11 @@ export function speak(text: string) {
 }
 
 /** One sentence from the Boss: AYRA carries it out, replies, and may point at a page. */
-export function tellAyra(text: string, open?: (view: string) => void) {
+export function tellAyra(text: string, open?: (view: string) => void, as?: string) {
   const said = text.trim();
   if (!said) return;
   hush();
-  const partner = useCeo.getState().talkTo;
+  const partner = as ?? "ayra";
   const mine = turn;
   const add = (who: "boss" | "ayra", line: string, view?: string) =>
     useCeo.getState().quiet((s) => {
@@ -136,7 +136,8 @@ export function stopListening() {
   recognition?.stop();
 }
 
-export function listen(open?: (view: string) => void) {
+/** Listens once and hands over what was said. */
+export function hear(done: (text: string) => void) {
   const w = window as unknown as Record<string, (new () => Recognition) | undefined>;
   const Ctor = w["SpeechRecognition"] ?? w["webkitSpeechRecognition"];
   hush();
@@ -173,7 +174,7 @@ export function listen(open?: (view: string) => void) {
   r.onend = () => {
     if (recognition === r) recognition = null;
     useAyra.setState({ mode: "idle", heard: "" });
-    if (!failed && finalText) tellAyra(finalText, open);
+    if (!failed && finalText) done(finalText);
   };
   useAyra.setState({ mode: "listening", heard: "", problem: "" });
   try {
@@ -184,4 +185,8 @@ export function listen(open?: (view: string) => void) {
       problem: "I couldn't start listening. Try again, or type instead.",
     });
   }
+}
+
+export function listen(open?: (view: string) => void, as?: string) {
+  hear((text) => tellAyra(text, open, as));
 }

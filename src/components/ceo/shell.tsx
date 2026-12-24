@@ -404,7 +404,7 @@ function Desktop({ search }: { search: () => void }) {
       maxSize={640}
       groupResizeBehavior="preserve-pixel-size"
     >
-      <div className="h-full overflow-hidden rounded-2xl shadow-[0_0_0_1px_oklch(1_0_0/10%),0_24px_40px_-24px_oklch(0.08_0.03_264)]">
+      <div className="h-full">
         <AyraPanel />
       </div>
     </Panel>
@@ -660,14 +660,14 @@ function Phone({ search }: { search: () => void }) {
         <ExampleBar />
         <div className="min-h-0 flex-1">
           <AyraPanel
-            immersive
+            phone
             corner={
               <button
                 type="button"
                 onClick={() => go(HOME)}
-                className="key flex h-11 cursor-pointer items-center gap-2 rounded-xl px-4 font-semibold text-foreground [--face:var(--navy-lift)]"
+                className="flex h-7 cursor-pointer items-center gap-1.5 rounded-xl border border-offwhite/18 px-2.5 text-[13px] font-medium text-offwhite transition-colors hover:border-mint/45 hover:bg-mint/10"
               >
-                <LayoutGrid className="size-4.5" /> Workspace
+                <LayoutGrid strokeWidth={1.75} className="size-4" /> Workspace
               </button>
             }
           />
