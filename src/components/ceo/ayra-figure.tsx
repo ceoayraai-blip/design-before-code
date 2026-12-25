@@ -200,7 +200,7 @@ export function AyraFigure({ className }: { className?: string }) {
 
   // A gentle smile at rest and while she listens; it eases while she talks and goes when she thinks.
   const smile =
-    mode === "thinking" ? 0 : mode === "speaking" ? 0.6 : mode === "listening" ? 1 : warmth;
+    mode === "thinking" ? 0 : mode === "speaking" ? 0.5 : mode === "listening" ? 1 : warmth;
 
   return (
     <div className={cn("ayra-frame", className)}>
@@ -222,6 +222,12 @@ export function AyraFigure({ className }: { className?: string }) {
                 mode === "listening" ? "opacity-100" : "opacity-0",
               )}
             />
+            <img
+              src={smileArt.url}
+              alt=""
+              style={{ ...SMILE, opacity: smile * (1 - open * 0.7) }}
+              className="transition-opacity duration-700 ease-out"
+            />
             {(
               [
                 ["oh", mouthOh.url],
@@ -237,19 +243,13 @@ export function AyraFigure({ className }: { className?: string }) {
                   style={{
                     ...MOUTH,
                     // Part-open lips are the open mouth drawn lower and lighter.
-                    opacity: Math.min(1, on * 1.7),
-                    transform: `scaleY(${0.78 + 0.22 * on})`,
+                    opacity: Math.min(1, on * 2.2),
+                    transform: `scaleY(${0.72 + 0.28 * on})`,
                   }}
                   className="transition-[opacity,transform] duration-100 ease-out"
                 />
               );
             })}
-            <img
-              src={smileArt.url}
-              alt=""
-              style={{ ...SMILE, opacity: smile }}
-              className="transition-opacity duration-700 ease-out"
-            />
             <img
               src={eyesClosed.url}
               alt=""

@@ -76,9 +76,12 @@ export function speak(text: string) {
   hush();
   let anchor = { pos: 0, at: performance.now() };
   let aloud = false;
+  // Her lips wait for the voice to start, then follow it word by word.
+  let started = true;
+  let wordEnd = Infinity;
   // No two syllables open the same amount, so her talk never looks like a loop.
   let weight = 1;
-  const rate = 14;
+  let rate = 14;
   const done = () => {
     window.clearInterval(ticker);
     useAyra.setState({ mode: "idle", mouth: "closed", open: 0 });
@@ -94,24 +97,50 @@ export function speak(text: string) {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voice;
       u.pitch = 1.08;
+      u.onstart = () => {
+        started = true;
+        anchor = { pos: 0, at: performance.now() };
+      };
       u.onboundary = (e) => {
-        anchor = { pos: e.charIndex, at: performance.now() };
+        const at = performance.now();
+        started = true;
+        // The voice's real pace, learnt from the words it has reached so far.
+        if (e.charIndex > anchor.pos && at > anchor.at) {
+          const heard = ((e.charIndex - anchor.pos) / (at - anchor.at)) * 1000;
+          rate = Math.max(8, Math.min(24, (rate + heard) / 2));
+        }
+        anchor = { pos: e.charIndex, at };
+        // Lips never run ahead of the word being spoken.
+        const gap = text.slice(e.charIndex).search(/[^\p{L}\p{N}'’]/u);
+        wordEnd = gap < 0 ? text.length : e.charIndex + gap;
       };
       u.onend = done;
       u.onerror = () => {
-        aloud = false;
+        if (aloud) done();
       };
       aloud = true;
+      started = false;
       window.speechSynthesis.speak(u);
+      // A browser that never reports the start still gets moving lips.
+      window.setTimeout(() => {
+        if (!started && ticker === mine) {
+          started = true;
+          anchor = { pos: 0, at: performance.now() };
+        }
+      }, 700);
     }
   }
   // Without a voice to follow, she pauses at commas and full stops as a speaker would.
   const script = aloud
     ? text
     : text.replace(/([,;:])\s+/g, "$1   ").replace(/([.?!])\s+/g, "$1      ");
-  ticker = window.setInterval(() => {
-    const pos = Math.floor(anchor.pos + ((performance.now() - anchor.at) / 1000) * rate);
-    if (pos > script.length + (aloud ? 60 : 0)) {
+  const mine = (ticker = window.setInterval(() => {
+    if (!started) return;
+    let pos = Math.floor(anchor.pos + ((performance.now() - anchor.at) / 1000) * rate);
+    if (aloud) {
+      // The voice decides when she is finished; until then her lips keep going.
+      pos = wordEnd === Infinity ? pos % (script.length + 2) : Math.min(pos, wordEnd);
+    } else if (pos > script.length) {
       done();
       return;
     }
@@ -125,7 +154,12 @@ export function speak(text: string) {
     useAyra.setState(
       starts ? { mouth: v.mouth, open, beat: now.beat + 1 } : { mouth: v.mouth, open },
     );
-  }, 45);
+  }, 45));
+  // If the voice never finishes (a stuck browser), she still stops.
+  if (aloud) {
+    const limit = (text.length / 8) * 1000 + 4000;
+    window.setTimeout(() => ticker === mine && done(), limit);
+  }
 }
 
 /** One sentence from the Boss: AYRA carries it out, replies, and may point at a page. */
