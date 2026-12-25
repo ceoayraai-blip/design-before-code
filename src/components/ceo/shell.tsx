@@ -1,14 +1,5 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
-import {
-  ArrowLeftRight,
-  Bell,
-  Columns2,
-  LayoutGrid,
-  Search,
-  Settings2,
-  UserRound,
-  X,
-} from "lucide-react";
+import { ArrowLeftRight, Columns2, LayoutGrid, Settings2, UserRound, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 
@@ -16,10 +7,7 @@ import portrait from "@/assets/ayra-portrait.webp.asset.json";
 import badge from "@/assets/software-vala-badge.png.asset.json";
 import wordmark from "@/assets/software-vala-wordmark.png.asset.json";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { EVENTS } from "@/lib/ceo/examples";
-import { nowIso } from "@/lib/ceo/fmt";
 import { HOME, MODULES, moduleById, readView, viewTitle, type CeoModule } from "@/lib/ceo/modules";
 import { PaneContext, useGo } from "@/lib/ceo/nav";
 import { play } from "@/lib/ceo/sound";
@@ -29,7 +17,6 @@ import { cn } from "@/lib/utils";
 import { AyraPanel } from "./ayra-panel";
 import { CommandCenter } from "./command-center";
 import { View } from "./view";
-import { EventList } from "./blocks";
 
 const route = getRouteApi("/");
 
@@ -121,64 +108,9 @@ function Layout() {
   }, []);
   return (
     <>
-      {desktop ? (
-        <Desktop search={() => setSearching(true)} />
-      ) : (
-        <Phone search={() => setSearching(true)} />
-      )}
+      {desktop ? <Desktop /> : <Phone />}
       <CommandCenter open={searching} onOpenChange={setSearching} />
     </>
-  );
-}
-
-export function Notifications() {
-  const { seenAt, quiet } = useCeo();
-  const go = useGo();
-  const [open, setOpen] = useState(false);
-  const notes = EVENTS.filter((e) => e.level !== "info");
-  const fresh = seenAt ? 0 : notes.length;
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (!o) quiet((s) => void (s.seenAt = nowIso()));
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="relative"
-          aria-label={fresh ? `Notifications, ${fresh} new` : "Notifications"}
-        >
-          <Bell />
-          {fresh > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-lime px-1 text-xs font-bold text-ink">
-              {fresh}
-            </span>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] rounded-xl p-0">
-        <h2 className="border-b px-4 py-3 text-lg font-semibold">Notifications</h2>
-        <div className="max-h-96 overflow-y-auto p-4">
-          <EventList events={notes.map((e) => [e.text, e.actor, e.when, e.level])} />
-        </div>
-        <div className="border-t p-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setOpen(false);
-              go("history/timeline");
-            }}
-          >
-            See the full history
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
   );
 }
 
@@ -318,7 +250,7 @@ export function Grip({ flat = false }: { flat?: boolean }) {
   );
 }
 
-function Desktop({ search }: { search: () => void }) {
+function Desktop() {
   const { v = HOME } = route.useSearch();
   const { prefs, quiet } = useCeo();
   const go = useGo();
@@ -338,21 +270,40 @@ function Desktop({ search }: { search: () => void }) {
   const rail = (
     <nav
       aria-label="CEO modules"
-      className="glass flex w-16 shrink-0 scrollbar-none flex-col items-center gap-1 overflow-y-auto rounded-2xl px-1.5 py-2"
+      className="glass flex w-16 shrink-0 flex-col items-center rounded-2xl px-1.5 py-2"
     >
-      {MODULES.map((m) => (
-        <ModuleKey
-          key={m.id}
-          m={m}
-          side={prefs.side}
-          active={current.module?.id === m.id}
-          onPress={() => {
-            // A module with one page has nothing to list in the side panel.
-            setPanel(panel === m.id || m.subs.length < 2 ? null : m.id);
-            if (current.module?.id !== m.id) go(m.id);
-          }}
-        />
-      ))}
+      <div className="flex min-h-0 w-full flex-1 scrollbar-none flex-col items-center gap-1 overflow-y-auto">
+        {MODULES.map((m) => (
+          <ModuleKey
+            key={m.id}
+            m={m}
+            side={prefs.side}
+            active={current.module?.id === m.id}
+            onPress={() => {
+              // A module with one page has nothing to list in the side panel.
+              setPanel(panel === m.id || m.subs.length < 2 ? null : m.id);
+              if (current.module?.id !== m.id) go(m.id);
+            }}
+          />
+        ))}
+      </div>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label="Your preferences"
+            aria-pressed={current.view === "preferences"}
+            onClick={() => {
+              setPanel(null);
+              go("preferences");
+            }}
+            className="mt-2 grid aspect-square w-full max-w-13 shrink-0 cursor-pointer place-items-center rounded-xl border-t border-foreground/10 text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground aria-pressed:bg-foreground/14 aria-pressed:text-foreground"
+          >
+            <Settings2 className="size-6" aria-hidden />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side={left ? "right" : "left"}>Your preferences</TooltipContent>
+      </Tooltip>
     </nav>
   );
   const sideNode = opened && (
@@ -424,39 +375,11 @@ function Desktop({ search }: { search: () => void }) {
         >
           <img src={wordmark.url} alt="" className="h-9 w-auto" />
         </button>
-        <button
-          type="button"
-          onClick={search}
-          className="well mx-auto flex h-10 max-w-xl min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <Search aria-hidden className="size-4 shrink-0" />
-          <span className="truncate">Search or give an instruction</span>
-          <kbd className="ml-auto hidden font-sans text-xs lg:block">Ctrl K</kbd>
-        </button>
-        <Button
-          size="icon"
-          variant="secondary"
-          aria-label="Move the sidebar to the other side"
-          title="Move the sidebar to the other side"
-          onClick={() => quiet((s) => void (s.prefs.side = left ? "right" : "left"))}
-        >
-          <ArrowLeftRight />
-        </Button>
-        <Notifications />
-        <Button
-          size="icon"
-          variant="secondary"
-          aria-label="Your preferences"
-          title="Your preferences"
-          onClick={() => go("preferences")}
-        >
-          <Settings2 />
-        </Button>
         {!prefs.ayraOpen && (
           <button
             type="button"
             onClick={() => quiet((s) => void (s.prefs.ayraOpen = true))}
-            className="flex h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-mint pr-4 pl-1 font-semibold text-ink"
+            className="ml-auto flex h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-mint pr-4 pl-1 font-semibold text-ink"
           >
             <AyraFace className="size-8" />
             Show AYRA
@@ -648,7 +571,7 @@ function Pane({ children, bar }: { children: ReactNode; bar?: ReactNode }) {
 }
 
 /** Phones open on AYRA. The workspace covers her only when the Boss asks for it. */
-function Phone({ search }: { search: () => void }) {
+function Phone() {
   const { v } = route.useSearch();
   const navigate = route.useNavigate();
   const go = useGo();
@@ -687,25 +610,6 @@ function Phone({ search }: { search: () => void }) {
           <AyraFace className="size-9" />
           AYRA
         </button>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="size-11"
-          aria-label="Search"
-          onClick={search}
-        >
-          <Search />
-        </Button>
-        <Notifications />
-        <Button
-          size="icon"
-          variant="secondary"
-          className="size-11"
-          aria-label="Your preferences"
-          onClick={() => go("preferences")}
-        >
-          <Settings2 />
-        </Button>
       </header>
       <main className="@container min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-6">
         <View view={current.view} />
@@ -726,6 +630,15 @@ function Phone({ search }: { search: () => void }) {
             <span className="w-full truncate px-0.5 text-center">{m.short}</span>
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => go("preferences")}
+          aria-pressed={current.view === "preferences"}
+          className="flex w-17 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium aria-pressed:bg-foreground/14"
+        >
+          <Settings2 className="size-8 p-1" aria-hidden />
+          <span className="w-full truncate px-0.5 text-center">Preferences</span>
+        </button>
       </nav>
     </div>
   );

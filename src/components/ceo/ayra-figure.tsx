@@ -6,12 +6,14 @@ import listening from "@/assets/ayra-listening.webp.asset.json";
 import mouthAh from "@/assets/ayra-mouth-ah.webp.asset.json";
 import mouthOh from "@/assets/ayra-mouth-oh.webp.asset.json";
 import portrait from "@/assets/ayra-portrait.webp.asset.json";
+import smileArt from "@/assets/ayra-smile.webp.asset.json";
 import { useCeo } from "@/lib/ceo/store";
 import { useAyra } from "@/lib/ceo/voice";
 import { cn } from "@/lib/utils";
 
 // Where each expression sits on the portrait, as a share of its width and height.
 const EYES = { left: "30.816%", top: "33.691%", width: "38.628%", height: "7.812%" };
+const SMILE = { left: "34.722%", top: "43.75%", width: "29.861%", height: "10.156%" };
 const MOUTH = { left: "38.194%", top: "45.166%", width: "23.438%", height: "10.01%" };
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -27,9 +29,12 @@ const BLINK_GAP = {
 export function AyraFigure({ className }: { className?: string }) {
   const mode = useAyra((s) => s.mode);
   const mouth = useAyra((s) => s.mouth);
+  const open = useAyra((s) => s.open);
   const motion = useCeo((s) => s.prefs.motion);
   const where = useRouterState({ select: (s) => s.location.searchStr });
   const [blink, setBlink] = useState(false);
+  // Her resting smile comes and goes a little, so it never looks painted on.
+  const [warmth, setWarmth] = useState(1);
   const pose = useRef<HTMLDivElement>(null);
   const glanceUntil = useRef(0);
   const blinkNow = useRef<() => void>(() => undefined);
@@ -64,6 +69,17 @@ export function AyraFigure({ className }: { className?: string }) {
       window.clearTimeout(t);
       blinkNow.current = () => undefined;
     };
+  }, [motion]);
+
+  useEffect(() => {
+    if (!motion) return;
+    let t = 0;
+    const shift = () => {
+      setWarmth(Math.random() < 0.7 ? 1 : rnd(0.45, 0.7));
+      t = window.setTimeout(shift, rnd(5000, 12000));
+    };
+    t = window.setTimeout(shift, rnd(5000, 12000));
+    return () => window.clearTimeout(t);
   }, [motion]);
 
   // She blinks as she changes what she is doing, the way people do when they start to speak.
@@ -182,6 +198,10 @@ export function AyraFigure({ className }: { className?: string }) {
     };
   }, [motion]);
 
+  // A gentle smile at rest and while she listens; it eases while she talks and goes when she thinks.
+  const smile =
+    mode === "thinking" ? 0 : mode === "speaking" ? 0.6 : mode === "listening" ? 1 : warmth;
+
   return (
     <div className={cn("ayra-frame", className)}>
       <div className="ayra-figure">
@@ -195,30 +215,40 @@ export function AyraFigure({ className }: { className?: string }) {
               draggable={false}
             />
             <img
-              src={mouthOh.url}
-              alt=""
-              style={MOUTH}
-              className={cn(
-                "transition-opacity duration-75",
-                mouth === "oh" ? "opacity-100" : "opacity-0",
-              )}
-            />
-            <img
-              src={mouthAh.url}
-              alt=""
-              style={MOUTH}
-              className={cn(
-                "transition-opacity duration-75",
-                mouth === "ah" ? "opacity-100" : "opacity-0",
-              )}
-            />
-            <img
               src={listening.url}
               alt=""
               className={cn(
                 "inset-0 size-full transition-opacity duration-500",
                 mode === "listening" ? "opacity-100" : "opacity-0",
               )}
+            />
+            {(
+              [
+                ["oh", mouthOh.url],
+                ["ah", mouthAh.url],
+              ] as const
+            ).map(([id, src]) => {
+              const on = mouth === id ? open : 0;
+              return (
+                <img
+                  key={id}
+                  src={src}
+                  alt=""
+                  style={{
+                    ...MOUTH,
+                    // Part-open lips are the open mouth drawn lower and lighter.
+                    opacity: Math.min(1, on * 1.7),
+                    transform: `scaleY(${0.78 + 0.22 * on})`,
+                  }}
+                  className="transition-[opacity,transform] duration-100 ease-out"
+                />
+              );
+            })}
+            <img
+              src={smileArt.url}
+              alt=""
+              style={{ ...SMILE, opacity: smile }}
+              className="transition-opacity duration-700 ease-out"
             />
             <img
               src={eyesClosed.url}

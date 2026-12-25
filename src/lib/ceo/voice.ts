@@ -9,6 +9,8 @@ export type Mouth = "closed" | "oh" | "ah";
 type AyraState = {
   mode: "idle" | "listening" | "thinking" | "speaking";
   mouth: Mouth;
+  /** How far her lips are open, 0 (closed) to 1. */
+  open: number;
   /** Counts the words she has started to say, so her head can move on each one. */
   beat: number;
   heard: string;
@@ -18,6 +20,7 @@ type AyraState = {
 export const useAyra = create<AyraState>()(() => ({
   mode: "idle",
   mouth: "closed",
+  open: 0,
   beat: 0,
   heard: "",
   problem: "",
@@ -40,10 +43,24 @@ let ticker = 0;
 let thinking = 0;
 let turn = 0;
 
-function shape(ch: string): Mouth {
-  if (/[aei]/i.test(ch)) return "ah";
-  if (/[\sbmp.,?!:;'"]/i.test(ch) || !ch) return "closed";
-  return "oh";
+/** How one letter shapes her lips: which mouth, and how far open (0 to 1). */
+function viseme(text: string, pos: number): { mouth: Mouth; open: number } {
+  const ch = text.charAt(pos).toLowerCase();
+  if (!ch || /[^a-z0-9]/.test(ch) || /[bmp]/.test(ch)) return { mouth: "closed", open: 0 };
+  if (ch === "a") return { mouth: "ah", open: 1 };
+  if (ch === "o") return { mouth: "oh", open: 1 };
+  if (ch === "u" || ch === "w") return { mouth: "oh", open: 0.7 };
+  if (ch === "i" || ch === "y") return { mouth: "ah", open: 0.45 };
+  if (ch === "e") {
+    // A final "e" is mostly silent ("make", "done").
+    const silent =
+      pos > 1 && !/[a-z]/i.test(text.charAt(pos + 1)) && /[a-z]/i.test(text.charAt(pos - 1));
+    return { mouth: "ah", open: silent ? 0.2 : 0.65 };
+  }
+  if (/[fv]/.test(ch)) return { mouth: "ah", open: 0.12 };
+  // Any other consonant leans towards the vowel that follows it, lips only part open.
+  const next = /[aeiouw]/i.exec(text.slice(pos + 1, pos + 3))?.[0].toLowerCase();
+  return { mouth: next === "o" || next === "u" || next === "w" ? "oh" : "ah", open: 0.3 };
 }
 
 export function hush() {
@@ -51,7 +68,7 @@ export function hush() {
   window.clearTimeout(thinking);
   turn += 1;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  useAyra.setState({ mode: "idle", mouth: "closed" });
+  useAyra.setState({ mode: "idle", mouth: "closed", open: 0 });
 }
 
 /** Moves AYRA's lips through the text, and speaks it aloud when her voice is on. */
@@ -59,10 +76,12 @@ export function speak(text: string) {
   hush();
   let anchor = { pos: 0, at: performance.now() };
   let aloud = false;
+  // No two syllables open the same amount, so her talk never looks like a loop.
+  let weight = 1;
   const rate = 14;
   const done = () => {
     window.clearInterval(ticker);
-    useAyra.setState({ mode: "idle", mouth: "closed" });
+    useAyra.setState({ mode: "idle", mouth: "closed", open: 0 });
   };
   useAyra.setState({ mode: "speaking" });
   if (useCeo.getState().prefs.voice && "speechSynthesis" in window) {
@@ -86,18 +105,27 @@ export function speak(text: string) {
       window.speechSynthesis.speak(u);
     }
   }
+  // Without a voice to follow, she pauses at commas and full stops as a speaker would.
+  const script = aloud
+    ? text
+    : text.replace(/([,;:])\s+/g, "$1   ").replace(/([.?!])\s+/g, "$1      ");
   ticker = window.setInterval(() => {
     const pos = Math.floor(anchor.pos + ((performance.now() - anchor.at) / 1000) * rate);
-    if (pos > text.length + (aloud ? 60 : 0)) {
+    if (pos > script.length + (aloud ? 60 : 0)) {
       done();
       return;
     }
-    const mouth = shape(text.charAt(pos));
+    const v = viseme(script, pos);
     const now = useAyra.getState();
-    if (now.mouth === mouth) return;
+    const starts = now.mouth === "closed" && v.mouth !== "closed";
     // Lips opening after a pause is the start of a word.
-    useAyra.setState(now.mouth === "closed" ? { mouth, beat: now.beat + 1 } : { mouth });
-  }, 80);
+    if (starts) weight = 0.75 + Math.random() * 0.25;
+    const open = Math.round(v.open * weight * 20) / 20;
+    if (now.mouth === v.mouth && now.open === open) return;
+    useAyra.setState(
+      starts ? { mouth: v.mouth, open, beat: now.beat + 1 } : { mouth: v.mouth, open },
+    );
+  }, 45);
 }
 
 /** One sentence from the Boss: AYRA carries it out, replies, and may point at a page. */

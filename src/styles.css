@@ -250,6 +250,7 @@
 
 /* AYRA: the figure always covers its frame, and expressions sit on it by percentage. */
 .ayra-frame {
+  position: relative;
   container-type: size;
   overflow: hidden;
 }
