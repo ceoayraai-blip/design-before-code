@@ -43,9 +43,19 @@ let ticker = 0;
 let thinking = 0;
 let turn = 0;
 
+const LETTER = /\p{L}/u;
+const isLetter = (ch: string) => LETTER.test(ch);
+
 /** How one letter shapes her lips: which mouth, and how far open (0 to 1). */
 function viseme(text: string, pos: number): { mouth: Mouth; open: number } {
   const ch = text.charAt(pos).toLowerCase();
+  // An apostrophe is not a sound: "don't" keeps moving into the "t".
+  if ((ch === "'" || ch === "’") && isLetter(text.charAt(pos + 1))) return viseme(text, pos + 1);
+  // Between two words of one phrase the lips relax but do not shut, as in running speech.
+  if (ch === " " && isLetter(text.charAt(pos - 1)) && /[\p{L}\p{N}]/u.test(text.charAt(pos + 1))) {
+    const next = /[aeiouw]/i.exec(text.slice(pos + 1, pos + 4))?.[0].toLowerCase();
+    return { mouth: next === "o" || next === "u" || next === "w" ? "oh" : "ah", open: 0.1 };
+  }
   if (!ch || /[^a-z0-9]/.test(ch) || /[bmp]/.test(ch)) return { mouth: "closed", open: 0 };
   if (ch === "a") return { mouth: "ah", open: 1 };
   if (ch === "o") return { mouth: "oh", open: 1 };
@@ -63,6 +73,23 @@ function viseme(text: string, pos: number): { mouth: Mouth; open: number } {
   return { mouth: next === "o" || next === "u" || next === "w" ? "oh" : "ah", open: 0.3 };
 }
 
+/**
+ * How long a character takes to say, counted in letters: a voice runs words together, takes a
+ * breath at a comma and a longer one at a full stop, and reads a digit out as a whole word.
+ */
+export function cost(ch: string): number {
+  if (isLetter(ch)) return 1;
+  if (/\d/.test(ch)) return 3;
+  if (/\s/.test(ch)) return 0.6;
+  if (/[,;:]/.test(ch)) return 3.5;
+  if (/[.?!]/.test(ch)) return 6;
+  if (ch === "'" || ch === "’") return 0;
+  return 0.5;
+}
+
+/** Lips are drawn a touch before the sound, as real lips shape a sound before it is heard. */
+const LEAD_MS = 60;
+
 export function hush() {
   window.clearInterval(ticker);
   window.clearTimeout(thinking);
@@ -79,9 +106,11 @@ export function speak(text: string) {
   // Her lips wait for the voice to start, then follow it word by word.
   let started = true;
   let wordEnd = Infinity;
-  // No two syllables open the same amount, so her talk never looks like a loop.
+  // No two words open the same amount, so her talk never looks like a loop.
   let weight = 1;
-  let rate = 14;
+  let lastWord = -1;
+  // Letters a second; corrected as the voice shows its real pace.
+  let rate = 15;
   const done = () => {
     window.clearInterval(ticker);
     useAyra.setState({ mode: "idle", mouth: "closed", open: 0 });
@@ -102,12 +131,17 @@ export function speak(text: string) {
         anchor = { pos: 0, at: performance.now() };
       };
       u.onboundary = (e) => {
+        // Sentence marks carry no word; only words move her lips.
+        if (e.name && e.name !== "word") return;
         const at = performance.now();
         started = true;
-        // The voice's real pace, learnt from the words it has reached so far.
-        if (e.charIndex > anchor.pos && at > anchor.at) {
-          const heard = ((e.charIndex - anchor.pos) / (at - anchor.at)) * 1000;
-          rate = Math.max(8, Math.min(24, (rate + heard) / 2));
+        // The voice's real pace, learnt only from words said in one breath: a pause is not pace.
+        const said = text.slice(anchor.pos, e.charIndex);
+        if (e.charIndex > anchor.pos && at - anchor.at > 60 && !/[,;:.?!\d]/.test(said)) {
+          let units = 0;
+          for (const ch of said) units += cost(ch);
+          const heard = (units / (at - anchor.at)) * 1000;
+          rate = Math.max(9, Math.min(22, rate * 0.6 + heard * 0.4));
         }
         anchor = { pos: e.charIndex, at };
         // Lips never run ahead of the word being spoken.
@@ -130,31 +164,48 @@ export function speak(text: string) {
       }, 700);
     }
   }
-  // Without a voice to follow, she pauses at commas and full stops as a speaker would.
-  const script = aloud
-    ? text
-    : text.replace(/([,;:])\s+/g, "$1   ").replace(/([.?!])\s+/g, "$1      ");
   const mine = (ticker = window.setInterval(() => {
     if (!started) return;
-    let pos = Math.floor(anchor.pos + ((performance.now() - anchor.at) / 1000) * rate);
-    if (aloud) {
-      // The voice decides when she is finished; until then her lips keep going.
-      pos = wordEnd === Infinity ? pos % (script.length + 2) : Math.min(pos, wordEnd);
-    } else if (pos > script.length) {
+    const clock = performance.now();
+    // Walk on from the last word the voice reported, at its pace, pauses included.
+    let budget = ((clock - anchor.at + LEAD_MS) / 1000) * rate;
+    let pos = anchor.pos;
+    while (pos < text.length && budget >= cost(text.charAt(pos))) {
+      budget -= cost(text.charAt(pos));
+      pos += 1;
+    }
+    if (!aloud && pos >= text.length) {
       done();
       return;
     }
-    const v = viseme(script, pos);
-    const now = useAyra.getState();
-    const starts = now.mouth === "closed" && v.mouth !== "closed";
-    // Lips opening after a pause is the start of a word.
-    if (starts) weight = 0.75 + Math.random() * 0.25;
+    // The voice is still on a word her lips have finished (a number read out in full, or a
+    // browser that reports no words): they keep moving until the voice moves on or ends.
+    const word = wordEnd === Infinity ? "" : text.slice(anchor.pos, wordEnd);
+    const digits = word.replace(/\D/g, "").length;
+    const still =
+      aloud &&
+      (wordEnd === Infinity
+        ? pos >= text.length
+        : pos >= wordEnd && digits > 0 && clock - anchor.at < digits * 650);
+    if (aloud) pos = Math.min(pos, wordEnd);
+    const v = still
+      ? { mouth: "ah" as Mouth, open: 0.25 + 0.45 * Math.abs(Math.sin(clock / 110)) }
+      : viseme(text, pos);
+    // Each new word gets its own weight and a small beat of her head.
+    let from = pos;
+    while (from > 0 && /[\p{L}\p{N}'’]/u.test(text.charAt(from - 1))) from -= 1;
+    const fresh = v.open > 0 && from !== lastWord && /[\p{L}\p{N}]/u.test(text.charAt(pos));
+    if (fresh) {
+      lastWord = from;
+      weight = 0.75 + Math.random() * 0.25;
+    }
     const open = Math.round(v.open * weight * 20) / 20;
-    if (now.mouth === v.mouth && now.open === open) return;
+    const now = useAyra.getState();
+    if (!fresh && now.mouth === v.mouth && now.open === open) return;
     useAyra.setState(
-      starts ? { mouth: v.mouth, open, beat: now.beat + 1 } : { mouth: v.mouth, open },
+      fresh ? { mouth: v.mouth, open, beat: now.beat + 1 } : { mouth: v.mouth, open },
     );
-  }, 45));
+  }, 30));
   // If the voice never finishes (a stuck browser), she still stops.
   if (aloud) {
     const limit = (text.length / 8) * 1000 + 4000;

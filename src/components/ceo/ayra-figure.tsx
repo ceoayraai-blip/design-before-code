@@ -246,7 +246,7 @@ export function AyraFigure({ className }: { className?: string }) {
                     opacity: Math.min(1, on * 2.2),
                     transform: `scaleY(${0.72 + 0.28 * on})`,
                   }}
-                  className="transition-[opacity,transform] duration-100 ease-out"
+                  className="transition-[opacity,transform] duration-75 ease-out"
                 />
               );
             })}
