@@ -168,7 +168,8 @@ export function speak(text: string) {
     if (!started) return;
     const clock = performance.now();
     // Walk on from the last word the voice reported, at its pace, pauses included.
-    let budget = ((clock - anchor.at + LEAD_MS) / 1000) * rate;
+    const lead = LEAD_MS + (useCeo.getState().prefs.lipShift ?? 0);
+    let budget = (Math.max(0, clock - anchor.at + lead) / 1000) * rate;
     let pos = anchor.pos;
     while (pos < text.length && budget >= cost(text.charAt(pos))) {
       budget -= cost(text.charAt(pos));

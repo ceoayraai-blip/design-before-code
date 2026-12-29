@@ -75,6 +75,8 @@ export type State = {
     volume: number;
     voice: boolean;
     motion: boolean;
+    /** Milliseconds AYRA's lips run ahead of her voice; negative holds them back. */
+    lipShift?: number;
   };
 };
 

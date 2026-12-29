@@ -13,6 +13,7 @@ import { Choice, Glass, SureButton, SwitchRow } from "../kit";
 export function PreferencesView() {
   const { prefs, bossName, quiet, reset } = useCeo();
   const [name, setName] = useState(bossName);
+  const shift = prefs.lipShift ?? 0;
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-5 pt-1">
@@ -106,6 +107,31 @@ export function PreferencesView() {
               onValueChange={([v]) => quiet((s) => void (s.prefs.volume = v ?? 0))}
               onValueCommit={() => play("good")}
             />
+          </div>
+          <div className="mt-4 border-t pt-4">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-medium">Lip timing</span>
+              <span className="text-sm text-muted-foreground tabular-nums">
+                {shift === 0
+                  ? "As set"
+                  : `${Math.abs(shift) / 1000} s ${shift > 0 ? "earlier" : "later"}`}
+              </span>
+            </div>
+            <div className="mt-3 flex items-center gap-3">
+              <span className="text-sm text-muted-foreground">Later</span>
+              <Slider
+                value={[shift]}
+                min={-300}
+                max={300}
+                step={20}
+                aria-label="Lip timing"
+                onValueChange={([v]) => quiet((s) => void (s.prefs.lipShift = v ?? 0))}
+              />
+              <span className="text-sm text-muted-foreground">Earlier</span>
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Lips behind her voice? Slide towards Earlier. Lips ahead of it? Slide towards Later.
+            </p>
           </div>
         </Glass>
         <Glass title="Records">
