@@ -1,13 +1,17 @@
 import { format } from "date-fns";
-import { ArrowUpRight, Power } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { ArrowUpRight, Power, Sparkles } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { BRIEFING } from "@/lib/ceo/ayra";
+import { collect } from "@/lib/ceo/digest";
 import { AGENTS, EVENTS, OPEN_TASKS } from "@/lib/ceo/examples";
 import { HOME, MODULES } from "@/lib/ceo/modules";
 import { useGo, useTell } from "@/lib/ceo/nav";
 import { useCeo } from "@/lib/ceo/store";
+import { writeSummary } from "@/lib/ceo/summary.functions";
 import { cn } from "@/lib/utils";
 
 import { EventList } from "../blocks";
@@ -57,6 +61,72 @@ function Slab({
         {value}
       </span>
     </button>
+  );
+}
+
+/** AYRA's own words on her recent tasks, conversations and activity, written when the Boss asks. */
+function Summary() {
+  const summary = useCeo((s) => s.summary);
+  const quiet = useCeo((s) => s.quiet);
+  const write = useServerFn(writeSummary);
+  const job = useMutation({
+    mutationFn: () => write({ data: collect(useCeo.getState()) }),
+    onSuccess: (r) => {
+      if (r.ok) quiet((s) => void (s.summary = { text: r.text, at: new Date().toISOString() }));
+    },
+  });
+  const problem = job.isError
+    ? "AYRA could not write the summary just now. Try again later."
+    : job.data && !job.data.ok
+      ? job.data.error
+      : "";
+  return (
+    <Glass
+      title="AYRA's summary"
+      note={
+        summary
+          ? `Written ${format(new Date(summary.at), "d MMM, h:mm a")}`
+          : "Her recent tasks, conversations and activity, in a few lines"
+      }
+      action={
+        <Button
+          size="sm"
+          variant="lime"
+          disabled={job.isPending}
+          onClick={() => job.mutate()}
+          className="gap-1.5"
+        >
+          <Sparkles aria-hidden className="size-4" />
+          {job.isPending ? "Writing..." : summary ? "Update" : "Summarise"}
+        </Button>
+      }
+    >
+      <div aria-live="polite">
+        {problem && <p className="mb-3 text-sm text-destructive">{problem}</p>}
+        {summary ? (
+          <ul className={cn("space-y-2", job.isPending && "opacity-50")}>
+            {summary.text
+              .split("\n")
+              .map((l) => l.replace(/^[-•*\s]+/, "").trim())
+              .filter(Boolean)
+              .map((l, i) => (
+                <li key={i} className="flex gap-3 leading-relaxed break-words">
+                  <span aria-hidden className="mt-2.5 size-1.5 shrink-0 rounded-full bg-mint" />
+                  <span className="min-w-0">{l}</span>
+                </li>
+              ))}
+          </ul>
+        ) : (
+          !problem && (
+            <p className="text-sm text-muted-foreground">
+              {job.isPending
+                ? "AYRA is reading through her records..."
+                : "Press Summarise and AYRA writes it here."}
+            </p>
+          )
+        )}
+      </div>
+    </Glass>
   );
 }
 
@@ -160,6 +230,8 @@ export function HomeView() {
         />
       </div>
 
+      <Summary />
+
       <nav aria-label="Modules" className="glass rounded-2xl px-3 py-5 @3xl:px-5">
         <ul className="grid grid-cols-3 gap-y-5 @xl:grid-cols-5 @3xl:grid-cols-9">
           {MODULES.filter((m) => m.id !== HOME).map((m) => (
@@ -175,7 +247,9 @@ export function HomeView() {
                   loading="lazy"
                   className="size-16 object-contain drop-shadow-[0_12px_10px_oklch(0.08_0.03_264/70%)] transition-transform duration-300 group-hover:-translate-y-1.5 group-hover:scale-105"
                 />
-                <span className="px-1 text-center text-sm leading-tight font-medium">{m.short}</span>
+                <span className="px-1 text-center text-sm leading-tight font-medium">
+                  {m.short}
+                </span>
               </button>
             </li>
           ))}

@@ -67,6 +67,8 @@ export type State = {
   brainOn: boolean;
   chat: ChatLine[];
   seenAt: string;
+  /** AYRA's last written summary of her recent work, shown on the dashboard. */
+  summary?: { text: string; at: string };
   tabs: string[];
   prefs: {
     side: "left" | "right";
