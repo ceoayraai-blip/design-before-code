@@ -1,16 +1,27 @@
 import { format } from "date-fns";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowUpRight, Power, Sparkles } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  MIN_PASSWORD,
+  sendReset,
+  signIn,
+  signOut,
+  signUp,
+  useAccount,
+  type AccountStep,
+} from "@/lib/ceo/account";
 import { BRIEFING } from "@/lib/ceo/ayra";
 import { collect } from "@/lib/ceo/digest";
 import { AGENTS, EVENTS, OPEN_TASKS } from "@/lib/ceo/examples";
 import { HOME, MODULES } from "@/lib/ceo/modules";
 import { useGo, useTell } from "@/lib/ceo/nav";
 import { useCeo } from "@/lib/ceo/store";
+import { KEPT, saveSummary, summariesQuery } from "@/lib/ceo/summaries";
 import { writeSummary } from "@/lib/ceo/summary.functions";
 import { cn } from "@/lib/utils";
 
@@ -64,35 +75,206 @@ function Slab({
   );
 }
 
-/** AYRA's own words on her recent tasks, conversations and activity, written when the Boss asks. */
+type Step = "in" | "up" | "reset";
+const STEP: Record<Step, { button: string; busy: string }> = {
+  in: { button: "Sign in", busy: "Signing in..." },
+  up: { button: "Create account", busy: "Creating..." },
+  reset: { button: "Send reset link", busy: "Sending..." },
+};
+
+/** Email and password sign-in for keeping summaries on every device; shown only while signed out. */
+function KeepEverywhere() {
+  const [step, setStep] = useState<Step>("in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<AccountStep | null>(null);
+  const change = (next: Step) => {
+    setStep(next);
+    setResult(null);
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setResult(null);
+    try {
+      const r =
+        step === "in"
+          ? await signIn(email.trim(), password)
+          : step === "up"
+            ? await signUp(email.trim(), password)
+            : await sendReset(email.trim());
+      setResult(r);
+      if (r.ok && step !== "in") {
+        setPassword("");
+        setStep("in");
+      }
+    } catch {
+      setResult({ ok: false, message: "That did not work. Try again." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const link = "cursor-pointer font-medium text-foreground underline underline-offset-4";
+  return (
+    <form onSubmit={submit} className="mt-4 border-t border-border pt-4">
+      <p className="text-sm text-muted-foreground">
+        {step === "up"
+          ? "Create an account to keep AYRA's summaries on every device."
+          : step === "reset"
+            ? "Enter your email and we send a link to set a new password."
+            : "Sign in to keep AYRA's summaries on every device. Without it they stay in this browser."}
+      </p>
+      <div className="mt-3 grid gap-2 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @xl:items-end">
+        <label className="block min-w-0 text-sm font-medium">
+          Email
+          <Input
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-1.5"
+          />
+        </label>
+        {step !== "reset" && (
+          <label className="block min-w-0 text-sm font-medium">
+            Password
+            <Input
+              type="password"
+              autoComplete={step === "up" ? "new-password" : "current-password"}
+              required
+              {...(step === "up" ? { minLength: MIN_PASSWORD } : {})}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1.5"
+            />
+          </label>
+        )}
+        <Button type="submit" disabled={busy} className="h-10">
+          {busy ? STEP[step].busy : STEP[step].button}
+        </Button>
+      </div>
+      {step === "up" && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Password: at least {MIN_PASSWORD} characters.
+        </p>
+      )}
+      {result?.message && (
+        <p
+          role={result.ok ? "status" : "alert"}
+          className={cn("mt-2 text-sm", result.ok ? "text-mint" : "text-destructive")}
+        >
+          {result.message}
+        </p>
+      )}
+      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        {step !== "in" && (
+          <button type="button" className={link} onClick={() => change("in")}>
+            I have an account
+          </button>
+        )}
+        {step !== "up" && (
+          <button type="button" className={link} onClick={() => change("up")}>
+            Create an account
+          </button>
+        )}
+        {step !== "reset" && (
+          <button type="button" className={link} onClick={() => change("reset")}>
+            Forgot password?
+          </button>
+        )}
+      </p>
+    </form>
+  );
+}
+
+function Lines({ text, className }: { text: string; className?: string }) {
+  return (
+    <ul className={cn("space-y-2", className)}>
+      {text
+        .split("\n")
+        .map((l) => l.replace(/^[-•*\s]+/, "").trim())
+        .filter(Boolean)
+        .map((l, i) => (
+          <li key={i} className="flex gap-3 leading-relaxed break-words">
+            <span aria-hidden className="mt-2.5 size-1.5 shrink-0 rounded-full bg-mint" />
+            <span className="min-w-0">{l}</span>
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+const when = (at: string) => format(new Date(at), "d MMM, h:mm a");
+
+/**
+ * AYRA's own words on her recent tasks, conversations and activity, written when the Boss asks.
+ * Signed in, every summary is kept in the Boss's account; signed out, the last one stays in this browser.
+ */
 function Summary() {
-  const summary = useCeo((s) => s.summary);
+  const local = useCeo((s) => s.summary);
   const quiet = useCeo((s) => s.quiet);
+  const account = useAccount();
+  const user = account.data ?? null;
+  const client = useQueryClient();
+  const saved = useQuery({ ...summariesQuery(user?.id ?? ""), enabled: !!user });
   const write = useServerFn(writeSummary);
   const job = useMutation({
-    mutationFn: () => write({ data: collect(useCeo.getState()) }),
-    onSuccess: (r) => {
-      if (r.ok) quiet((s) => void (s.summary = { text: r.text, at: new Date().toISOString() }));
+    mutationFn: async () => {
+      const r = await write({ data: collect(useCeo.getState()) });
+      if (!r.ok) return r;
+      const at = new Date().toISOString();
+      if (!user) {
+        quiet((s) => void (s.summary = { text: r.text, at }));
+        return { ...r, kept: true };
+      }
+      try {
+        const row = await saveSummary(r.text);
+        client.setQueryData(summariesQuery(user.id).queryKey, (old) =>
+          [row, ...(old ?? [])].slice(0, KEPT),
+        );
+        return { ...r, kept: true };
+      } catch {
+        // Not lost: it stays in this browser and moves to the account on the next load.
+        quiet((s) => void (s.summary = { text: r.text, at }));
+        return { ...r, kept: false };
+      }
     },
   });
+  const leave = async () => {
+    await client.cancelQueries();
+    client.removeQueries({ queryKey: ["summaries"] });
+    await signOut();
+  };
+
+  const rows = user ? (saved.data ?? []) : [];
+  const first = rows[0];
+  const summary = user ? (local && (!first || local.at > first.at) ? local : first) : local;
+  const earlier = rows.filter((r) => r !== summary && r.text !== summary?.text);
   const problem = job.isError
     ? "AYRA could not write the summary just now. Try again later."
     : job.data && !job.data.ok
       ? job.data.error
-      : "";
+      : job.data && !job.data.kept
+        ? "This summary could not be saved to your account yet. It is kept in this browser for now."
+        : saved.isError
+          ? "Your saved summaries could not be loaded. Reload to try again."
+          : "";
+  const loading = !!user && saved.isPending;
   return (
     <Glass
       title="AYRA's summary"
       note={
         summary
-          ? `Written ${format(new Date(summary.at), "d MMM, h:mm a")}`
+          ? `Written ${when(summary.at)}${user ? ", saved to your account" : ""}`
           : "Her recent tasks, conversations and activity, in a few lines"
       }
       action={
         <Button
           size="sm"
           variant="lime"
-          disabled={job.isPending}
+          disabled={job.isPending || loading}
           onClick={() => job.mutate()}
           className="gap-1.5"
         >
@@ -104,28 +286,51 @@ function Summary() {
       <div aria-live="polite">
         {problem && <p className="mb-3 text-sm text-destructive">{problem}</p>}
         {summary ? (
-          <ul className={cn("space-y-2", job.isPending && "opacity-50")}>
-            {summary.text
-              .split("\n")
-              .map((l) => l.replace(/^[-•*\s]+/, "").trim())
-              .filter(Boolean)
-              .map((l, i) => (
-                <li key={i} className="flex gap-3 leading-relaxed break-words">
-                  <span aria-hidden className="mt-2.5 size-1.5 shrink-0 rounded-full bg-mint" />
-                  <span className="min-w-0">{l}</span>
-                </li>
-              ))}
-          </ul>
+          <Lines text={summary.text} className={job.isPending ? "opacity-50" : ""} />
         ) : (
           !problem && (
             <p className="text-sm text-muted-foreground">
               {job.isPending
                 ? "AYRA is reading through her records..."
-                : "Press Summarise and AYRA writes it here."}
+                : loading
+                  ? "Loading your saved summaries..."
+                  : "Press Summarise and AYRA writes it here."}
             </p>
           )
         )}
       </div>
+      {earlier.length > 0 && (
+        <details className="mt-4 border-t border-border pt-3">
+          <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
+            Earlier summaries ({earlier.length})
+          </summary>
+          <div className="mt-3 space-y-4">
+            {earlier.map((r) => (
+              <div key={r.id}>
+                <p className="mb-1.5 text-xs text-muted-foreground">{when(r.at)}</p>
+                <Lines text={r.text} className="text-sm" />
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+      {account.isSuccess &&
+        (user ? (
+          <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-3 text-sm text-muted-foreground">
+            <span className="min-w-0 break-all">
+              Signed in{user.email ? ` as ${user.email}` : ""}
+            </span>
+            <button
+              type="button"
+              onClick={leave}
+              className="cursor-pointer font-medium text-foreground underline underline-offset-4"
+            >
+              Sign out
+            </button>
+          </p>
+        ) : (
+          <KeepEverywhere />
+        ))}
     </Glass>
   );
 }
