@@ -1,5 +1,11 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 import eyesClosed from "@/assets/ayra-eyes-closed.webp.asset.json";
 import listening from "@/assets/ayra-listening.webp.asset.json";
@@ -33,6 +39,10 @@ export function AyraFigure({ className }: { className?: string }) {
   const motion = useCeo((s) => s.prefs.motion);
   const where = useRouterState({ select: (s) => s.location.searchStr });
   const [blink, setBlink] = useState(false);
+  const [wink, setWink] = useState(false);
+  const [expression, setExpression] = useState<"gentle" | "warm">("gentle");
+  const reaction = useRef(0);
+  const winkTimer = useRef(0);
   // Her resting smile comes and goes a little, so it never looks painted on.
   const [warmth, setWarmth] = useState(1);
   const pose = useRef<HTMLDivElement>(null);
@@ -42,12 +52,12 @@ export function AyraFigure({ className }: { className?: string }) {
   useEffect(() => {
     if (!motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let t = 0;
-    const close = (then: () => void) => {
+    const close = (then: () => void, duration = 210) => {
       setBlink(true);
       t = window.setTimeout(() => {
         setBlink(false);
         then();
-      }, 130);
+      }, duration);
     };
     const next = (delay: number) => {
       t = window.setTimeout(
@@ -62,17 +72,18 @@ export function AyraFigure({ className }: { className?: string }) {
     };
     blinkNow.current = () => {
       window.clearTimeout(t);
-      close(() => next(rnd(1800, 4200)));
+      close(() => next(rnd(1800, 4200)), 380);
     };
     next(1500);
     return () => {
       window.clearTimeout(t);
+      setBlink(false);
       blinkNow.current = () => undefined;
     };
   }, [motion]);
 
   useEffect(() => {
-    if (!motion) return;
+    if (!motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let t = 0;
     const shift = () => {
       setWarmth(Math.random() < 0.7 ? 1 : rnd(0.45, 0.7));
@@ -81,6 +92,14 @@ export function AyraFigure({ className }: { className?: string }) {
     t = window.setTimeout(shift, rnd(5000, 12000));
     return () => window.clearTimeout(t);
   }, [motion]);
+
+  useEffect(() => () => window.clearTimeout(winkTimer.current), []);
+
+  const playWink = () => {
+    window.clearTimeout(winkTimer.current);
+    setWink(true);
+    winkTimer.current = window.setTimeout(() => setWink(false), 380);
+  };
 
   // She blinks as she changes what she is doing, the way people do when they start to speak.
   useEffect(() => {
@@ -154,7 +173,8 @@ export function AyraFigure({ className }: { className?: string }) {
         nextNod = now + rnd(2400, 4800);
       }
       kick *= Math.exp(-dt * 7);
-      nod *= Math.exp(-dt * 4.5);
+      nod *= Math.exp(-dt * 3.5);
+      reaction.current *= Math.exp(-dt * 2.8);
 
       // Where she looks: away while thinking, at a page that just opened, at the Boss's pointer
       // while it moves, and otherwise straight ahead at the Boss.
@@ -173,6 +193,7 @@ export function AyraFigure({ className }: { className?: string }) {
           wave(t, 0.61, 3) * 0.2 -
           look.y * 2.5 -
           nod * 2.2 -
+          reaction.current * 4 -
           kick * 1 -
           (doing === "listening" ? 1 : 0),
         roll:
@@ -200,10 +221,18 @@ export function AyraFigure({ className }: { className?: string }) {
 
   // A gentle smile at rest and while she listens; it eases while she talks and goes when she thinks.
   const smile =
-    mode === "thinking" ? 0 : mode === "speaking" ? 0.5 : mode === "listening" ? 1 : warmth;
+    mode === "thinking"
+      ? 0
+      : mode === "speaking"
+        ? 0.5
+        : mode === "listening"
+          ? 1
+          : expression === "warm"
+            ? 1
+            : warmth * 0.75;
 
   return (
-    <div className={cn("ayra-frame", className)}>
+    <div className={cn("ayra-frame", className)} data-expression={expression}>
       <div className="ayra-figure">
         <div ref={pose} className="ayra-pose">
           <div className="ayra-breath">
@@ -223,10 +252,20 @@ export function AyraFigure({ className }: { className?: string }) {
               )}
             />
             <img
+              src={mode === "listening" ? listening.url : portrait.url}
+              alt=""
+              className="ayra-hair inset-0 size-full"
+              draggable={false}
+            />
+            <img
               src={smileArt.url}
               alt=""
-              style={{ ...SMILE, opacity: smile * (1 - open * 0.7) }}
-              className="transition-opacity duration-700 ease-out"
+              style={{
+                ...SMILE,
+                opacity: smile * (1 - open * 0.7),
+                transform: expression === "warm" ? "scaleX(1.04)" : "scaleX(1)",
+              }}
+              className="transition-[opacity,transform] duration-700 ease-out"
             />
             {(
               [
@@ -254,11 +293,48 @@ export function AyraFigure({ className }: { className?: string }) {
               src={eyesClosed.url}
               alt=""
               style={EYES}
-              className={cn("transition-opacity duration-75", blink ? "opacity-100" : "opacity-0")}
+              data-testid="ayra-blink"
+              className={cn("transition-opacity duration-100", blink ? "opacity-100" : "opacity-0")}
+            />
+            <img
+              src={eyesClosed.url}
+              alt=""
+              data-testid="ayra-wink"
+              style={{ ...EYES, clipPath: "inset(0 0 0 52%)" }}
+              className={cn("transition-opacity duration-100", wink ? "opacity-100" : "opacity-0")}
             />
           </div>
         </div>
       </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="Portrait expressions"
+            className="absolute right-2 bottom-2 z-10 cursor-pointer rounded-xl border border-offwhite/20 bg-navy/90 px-2.5 py-1.5 text-xs text-offwhite"
+          >
+            Expressions
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="border-offwhite/16 bg-navy text-offwhite">
+          <DropdownMenuItem onSelect={() => setExpression("gentle")}>Gentle smile</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setExpression("warm")}>Warm smile</DropdownMenuItem>
+          <DropdownMenuItem disabled={!motion} onSelect={() => blinkNow.current()}>
+            Slow blink
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={!motion} onSelect={playWink}>
+            Playful wink
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!motion}
+            onSelect={() => {
+              reaction.current = 1;
+            }}
+          >
+            Gentle nod
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

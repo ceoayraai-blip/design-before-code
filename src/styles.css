@@ -292,6 +292,52 @@
   inset: 0;
   transform-origin: 50% 100%;
   animation: breath 5.6s ease-in-out infinite;
+  filter: brightness(1.025) contrast(1.015);
+}
+/* The same portrait, brightened only inside the hair silhouette. Face, headset and suit stay intact. */
+.ayra-hair {
+  filter: brightness(1.12) saturate(0.35);
+  clip-path: polygon(
+    22% 27%,
+    24% 21%,
+    31% 17%,
+    43% 15.6%,
+    50% 16%,
+    60% 16%,
+    70% 19%,
+    77% 24%,
+    78% 30%,
+    76% 34%,
+    76% 43%,
+    82% 58%,
+    90% 66%,
+    80% 64%,
+    74% 58%,
+    69% 51%,
+    69% 44%,
+    72% 38%,
+    72% 31%,
+    66% 27%,
+    61% 25%,
+    54% 24%,
+    48% 24%,
+    40% 24.5%,
+    34% 26%,
+    29% 30%,
+    28% 37%,
+    30% 44%,
+    30% 52%,
+    28% 65%,
+    22% 78%,
+    15% 92%,
+    7% 100%,
+    0% 100%,
+    5% 83%,
+    10% 69%,
+    15% 57%,
+    20% 44%,
+    23% 35%
+  );
 }
 /* Her head and body movement is set every frame by ayra-figure.tsx. */
 .ayra-pose {
